@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #231a2c;
+  --color-soft: #655c70;
+  --color-line: #e6e1ea;
+  --color-wash: #f7f4f9;
+  --color-brand: #5b2a86;
+  --color-brand-dark: #46206a;
+  --color-owed: #117a43;
+  --color-owe: #b34a00;
+  --color-flag: #fff4e5;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

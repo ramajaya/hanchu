@@ -1,0 +1,48 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { inputStyle } from "./ui";
+
+export function ShareLink({ token }: { token: string }) {
+  const [url, setUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setUrl(`${location.origin}/h/${token}`), [token]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard blocked: select the text so it can be copied by hand.
+      document.querySelector<HTMLInputElement>("#share-link")?.select();
+    }
+  }
+
+  return (
+    <div>
+      <label htmlFor="share-link" className="mb-1.5 block font-semibold">
+        Link for your roommates
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="share-link"
+          readOnly
+          value={url}
+          onFocus={(e) => e.target.select()}
+          className={inputStyle()}
+        />
+        <button
+          type="button"
+          onClick={copy}
+          className="min-h-12 min-w-24 rounded-xl border-2 border-brand px-4 font-semibold text-brand hover:bg-wash"
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <p className="mt-2 text-sm text-soft">
+        Anyone with this link can view and edit this home, so only share it with your roommates.
+      </p>
+    </div>
+  );
+}
