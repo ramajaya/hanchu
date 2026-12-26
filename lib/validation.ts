@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isRealDate, isTimeZone } from "./dates";
-import { CATEGORIES, MAX_CENTS, MAX_MEMBERS } from "./types";
+import { CATEGORIES, GROUP_KINDS, MAX_CENTS, MAX_MEMBERS } from "./types";
 
 const name = (what: string) =>
   z.string().trim().min(1, `Please enter ${what}.`).max(40, "Please use 40 characters or fewer.");
@@ -15,12 +15,13 @@ const id = z.uuid();
 export const memberInput = z.object({ name: name("a name") });
 
 export const homeInput = z.object({
-  name: name("a name for your home"),
+  kind: z.enum(GROUP_KINDS).default("home"),
+  name: name("a name for your group"),
   you: name("your name"),
   roommates: z
     .array(name("a name"))
-    .min(1, "Please add at least one roommate.")
-    .max(MAX_MEMBERS - 1, `A home can have up to ${MAX_MEMBERS} people.`),
+    .min(1, "Please add at least one other person.")
+    .max(MAX_MEMBERS - 1, `A group can have up to ${MAX_MEMBERS} people.`),
 });
 
 const expenseFields = z.object({

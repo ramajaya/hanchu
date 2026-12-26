@@ -85,3 +85,7 @@ alter table expenses add column if not exists split text not null default 'equal
 alter table expenses add column if not exists recurring_id uuid
   references recurring(id) on delete set null;
 create index if not exists expenses_recurring on expenses (recurring_id);
+
+-- Trips and other groups. Everything that existed before this is a home.
+alter table homes add column if not exists kind text not null default 'home'
+  check (kind in ('home', 'trip', 'other'));

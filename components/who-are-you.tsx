@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { messageOf } from "@/lib/client";
+import { KINDS } from "@/lib/kinds";
 import { MAX_MEMBERS, type HomeState } from "@/lib/types";
 import { ErrorNote, Field, Logo, MainButton } from "./ui";
 
@@ -53,7 +54,7 @@ export function WhoAreYou({
           <Field label="Not on the list? Add your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
           {error && <ErrorNote>{error}</ErrorNote>}
           <MainButton type="submit" disabled={busy}>
-            {busy ? "Joining…" : "Join this home"}
+            {busy ? "Joining…" : `Join this ${KINDS[home.kind].noun}`}
           </MainButton>
         </form>
       )}

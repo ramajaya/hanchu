@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeBalances,
   formatCents,
-  monthTotals,
+  spendingTotals,
   parseDollars,
   splitEqually,
   suggestPayments,
@@ -81,7 +81,7 @@ describe("Asha, Ben and Chitra", () => {
       { fromId: "Ben", toId: "Asha", amountCents: 36000 },
     ]);
     expect([...computeBalances(people, expenses, payments).values()]).toEqual([0, 0, 0]);
-    expect(monthTotals(expenses, "2026-12", "Asha").total).toBe(130500);
+    expect(spendingTotals(expenses, "2026-12", "Asha").total).toBe(130500);
   });
 });
 
@@ -105,17 +105,18 @@ describe("settling up any home", () => {
   });
 });
 
-describe("monthly totals", () => {
+describe("totals", () => {
   it("counts one month, your share, and each category", () => {
     const expenses = [
       { ...expense("a", 10000, ["a", "b", "c"], "2026-12-31"), category: "Food" as const },
       { ...expense("b", 5000, ["b"], "2026-12-01"), category: "Rent" as const },
       expense("a", 999, ["a"], "2026-11-30"),
     ];
-    expect(monthTotals(expenses, "2026-12", "a")).toEqual({
+    expect(spendingTotals(expenses, "2026-12", "a")).toEqual({
       total: 15000,
       mine: 3334,
       categories: [["Food", 10000], ["Rent", 5000]],
     });
+    expect(spendingTotals(expenses, null, "a")).toMatchObject({ total: 15999, mine: 4333 });
   });
 });

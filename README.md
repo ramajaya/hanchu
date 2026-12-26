@@ -1,14 +1,16 @@
 # Hanchu
 
-A small, mobile-first web app for roommates to split home expenses. One person creates a home and shares its link. Everyone else opens it and taps their name. There are no accounts.
+A small, mobile-first web app for splitting expenses at home, on trips or in any other group. One person creates a group and shares its link. Everyone else opens it and taps their name. There are no accounts, and one person can be in as many groups as they like.
 
 - Add an expense, split equally or by custom amounts, and see who owes whom
-- Repeat monthly bills such as rent and internet. Due ones are added when someone next opens the home, so no scheduler is needed
+- Repeat monthly bills such as rent and internet. Due ones are added when someone next opens the group, so no scheduler is needed
 - Settle up in as few payments as possible (Hanchu records payments; it doesn't move money)
 - See monthly totals by category
 - Optional: Claude fills in the form from a receipt photo or a sentence like "Internet $60, Ben paid"
 
-Anyone with a home's link can view and edit that home.
+Anyone with a group's link can view and edit that group. The list of groups is kept on each device.
+
+The code and the database call every group a "home", because that is how Hanchu started. `homes.kind` says whether it is a home, a trip or something else.
 
 ## Run it locally
 
@@ -42,4 +44,5 @@ npm run dev
 | `lib/store.ts` | Every database read and write |
 | `lib/quickfill.ts` | The Claude request, and the checks on its answer |
 | `components/`, `app/h/[token]/` | The screens |
+| `lib/kinds.ts` | The wording and categories for homes, trips and other groups |
 | `db/schema.sql` | The tables |

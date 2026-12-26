@@ -11,10 +11,11 @@ import { formatCents, suggestPayments } from "@/lib/money";
 import type { Expense, Payment } from "@/lib/types";
 
 export default function HomePage() {
-  const { base, token, home, me, balances, nameOf, switchPerson } = useHome();
-  const [showHome, setShowHome] = useState(false);
+  const { base, token, home, copy, me, balances, nameOf, switchPerson } = useHome();
+  const [showLink, setShowLink] = useState(false);
   const mine = balances.get(me.id) ?? 0;
   const suggestions = suggestPayments(balances);
+  const showRepeating = copy.repeats || home.recurring.length > 0;
   const rows = [
     ...home.expenses.map((e) => ({ ...e, kind: "expense" as const })),
     ...home.payments.map((p) => ({ ...p, kind: "payment" as const })),
@@ -24,17 +25,19 @@ export default function HomePage() {
     <main className="flex min-h-dvh flex-col pt-4">
       <header className="flex items-center justify-between gap-3">
         <Logo />
-        <QuietButton aria-expanded={showHome} onClick={() => setShowHome(!showHome)} className="-mr-3">
-          {showHome ? "Close" : "Share link"}
-        </QuietButton>
+        <span className="-mr-3 flex">
+          <Link href="/groups" className="flex min-h-11 items-center rounded-xl px-3 font-semibold text-brand hover:bg-wash">
+            All groups
+          </Link>
+          <QuietButton aria-expanded={showLink} onClick={() => setShowLink(!showLink)}>
+            {showLink ? "Close" : "Share"}
+          </QuietButton>
+        </span>
       </header>
 
-      {showHome && (
+      {showLink && (
         <section className="mt-3 rounded-2xl bg-wash p-4">
-          <ShareLink token={token} />
-          <Link href="/?new=1" className="mt-3 flex min-h-11 items-center font-semibold text-brand">
-            Create another home
-          </Link>
+          <ShareLink token={token} kind={home.kind} />
         </section>
       )}
 
@@ -74,11 +77,11 @@ export default function HomePage() {
         </section>
       )}
 
-      <nav className="mt-4 grid grid-cols-3 gap-2.5">
+      <nav className="mt-4 grid auto-cols-fr grid-flow-col gap-2.5">
         {[
           ["Settle up", "settle"],
           ["Totals", "totals"],
-          ["Repeating", "repeating"],
+          ...(showRepeating ? [["Repeating", "repeating"]] : []),
         ].map(([label, path]) => (
           <Link
             key={path}
@@ -94,8 +97,7 @@ export default function HomePage() {
         <h2 className="font-bold">Expenses</h2>
         {rows.length === 0 ? (
           <p className="mt-2 text-soft">
-            Nothing here yet. Add your first expense, like this month&rsquo;s rent or last
-            night&rsquo;s groceries.
+            Nothing here yet. Add your first expense, {copy.firstExpense}.
           </p>
         ) : (
           <ul className="mt-1 divide-y divide-line">

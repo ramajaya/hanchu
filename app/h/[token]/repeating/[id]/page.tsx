@@ -16,7 +16,7 @@ export default function EditRepeatingPage() {
     return (
       <main>
         <PageHeader title="Not repeating any more" back={`${base}/repeating`} />
-        <p className="mb-6 text-soft">A roommate may have stopped it.</p>
+        <p className="mb-6 text-soft">Someone may have stopped it.</p>
         <MainLink href={base}>Back to {home.name}</MainLink>
       </main>
     );

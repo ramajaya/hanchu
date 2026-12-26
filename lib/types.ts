@@ -1,3 +1,7 @@
+export const GROUP_KINDS = ["home", "trip", "other"] as const;
+export type GroupKind = (typeof GROUP_KINDS)[number];
+
+/** Every category in the app. Each kind of group shows its own shorter list (see kinds.ts). */
 export const CATEGORIES = [
   "Rent",
   "Utilities",
@@ -5,11 +9,19 @@ export const CATEGORIES = [
   "Groceries",
   "Household",
   "Food",
+  "Stay",
+  "Flights",
+  "Transport",
+  "Gas",
+  "Activities",
+  "Shopping",
+  "Tickets",
+  "Gifts",
   "Other",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export const MAX_MEMBERS = 8;
+export const MAX_MEMBERS = 20;
 export const MAX_CENTS = 100_000_000; // $1,000,000.00
 
 export type Member = { id: string; name: string };
@@ -48,7 +60,9 @@ export type Payment = {
   date: string;
   createdAt: string;
 };
+/** One group: a home, a trip or anything else. The code and the database call every group a "home". */
 export type HomeState = {
+  kind: GroupKind;
   name: string;
   members: Member[];
   expenses: Expense[];

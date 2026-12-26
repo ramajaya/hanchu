@@ -1,3 +1,5 @@
+import type { GroupKind } from "./types";
+
 /** Calls Hanchu's own API and throws an Error with a message that's ready to show. */
 export async function api<T = unknown>(path: string, method = "GET", body?: unknown): Promise<T> {
   let response: Response;
@@ -30,8 +32,12 @@ export class ApiError extends Error {
 export const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Please try again.";
 
-const LAST_HOME = "hanchu.lastHome";
-const memberKey = (token: string) => `hanchu.member.${token}`;
+// One "member" entry per group is what puts a group on this device's list.
+const MEMBER = "hanchu.member.";
+const memberKey = (token: string) => `${MEMBER}${token}`;
+const groupKey = (token: string) => `hanchu.group.${token}`;
+
+export type SavedGroup = { token: string; name: string; kind: GroupKind; openedAt: number };
 
 // Private browsing can block storage. The app still works; it just forgets who you are.
 function safely<T>(run: () => T): T | null {
@@ -43,18 +49,29 @@ function safely<T>(run: () => T): T | null {
 }
 
 export const device = {
-  lastHome: () => safely(() => localStorage.getItem(LAST_HOME)),
+  /** Every group opened on this device, most recent first. */
+  groups(): SavedGroup[] {
+    const tokens =
+      safely(() => Object.keys(localStorage).filter((k) => k.startsWith(MEMBER)).map((k) => k.slice(MEMBER.length))) ?? [];
+    return tokens
+      .map((token) => {
+        const saved = safely(() => JSON.parse(localStorage.getItem(groupKey(token)) ?? "{}")) ?? {};
+        return { token, name: "Your group", kind: "home" as const, openedAt: 0, ...saved };
+      })
+      .sort((a, b) => b.openedAt - a.openedAt);
+  },
+  /** Keeps the name, so the list still reads well offline. */
+  opened(token: string, name: string, kind: GroupKind) {
+    safely(() => localStorage.setItem(groupKey(token), JSON.stringify({ name, kind, openedAt: Date.now() })));
+  },
   member: (token: string) => safely(() => localStorage.getItem(memberKey(token))),
   remember(token: string, memberId: string) {
-    safely(() => {
-      localStorage.setItem(LAST_HOME, token);
-      localStorage.setItem(memberKey(token), memberId);
-    });
+    safely(() => localStorage.setItem(memberKey(token), memberId));
   },
   forget(token: string) {
     safely(() => {
       localStorage.removeItem(memberKey(token));
-      if (localStorage.getItem(LAST_HOME) === token) localStorage.removeItem(LAST_HOME);
+      localStorage.removeItem(groupKey(token));
     });
   },
 };

@@ -5,10 +5,10 @@ import { firstRepeat, nextMonthly, todayIn } from "./dates";
 import { db, transaction } from "./db";
 import { HttpError } from "./http-error";
 import { splitEqually } from "./money";
-import { MAX_MEMBERS, type HomeState, type Member, type Recurring, type Share, type Split } from "./types";
+import { MAX_MEMBERS, type GroupKind, type HomeState, type Member, type Recurring, type Share, type Split } from "./types";
 import type { expenseInput, homeInput, paymentInput } from "./validation";
 
-export type Home = { id: string; name: string };
+export type Home = { id: string; name: string; kind: GroupKind };
 
 const isDuplicate = (error: unknown) => (error as { code?: string })?.code === "23505";
 
@@ -18,8 +18,8 @@ const lockHome = (client: PoolClient, home: Home) =>
 
 /** Every read and write goes through here first: no valid token, no home. */
 export async function requireHome(token: string): Promise<Home> {
-  const { rows } = await db().query<Home>("select id, name from homes where token = $1", [token]);
-  if (!rows[0]) throw new HttpError(404, "This home link doesn't work. Ask a roommate for a new one.");
+  const { rows } = await db().query<Home>("select id, name, kind from homes where token = $1", [token]);
+  if (!rows[0]) throw new HttpError(404, "This link doesn't work. Ask someone in the group to send it again.");
   return rows[0];
 }
 
@@ -31,8 +31,8 @@ export async function createHome(input: z.infer<typeof homeInput>) {
   const token = randomBytes(24).toString("base64url");
   return transaction(async (client) => {
     const home = await client.query<{ id: string }>(
-      "insert into homes (name, token) values ($1, $2) returning id",
-      [input.name, token],
+      "insert into homes (name, token, kind) values ($1, $2, $3) returning id",
+      [input.name, token, input.kind],
     );
     const members = await client.query<Member & { position: number }>(
       `insert into members (home_id, name, position)
@@ -80,6 +80,7 @@ export async function getState(home: Home): Promise<HomeState> {
     db().query<RecurringRow>(selectRecurring, [home.id]),
   ]);
   return {
+    kind: home.kind,
     name: home.name,
     members,
     expenses: expenses.rows,
@@ -99,7 +100,7 @@ export async function addMember(home: Home, name: string): Promise<Member> {
         [home.id],
       );
       if (rows[0].count >= MAX_MEMBERS) {
-        throw new HttpError(400, `This home already has ${MAX_MEMBERS} people, which is the limit.`);
+        throw new HttpError(400, `This group already has ${MAX_MEMBERS} people, which is the limit.`);
       }
       const added = await client.query<Member>(
         "insert into members (home_id, name, position) values ($1, $2, $3) returning id, name",
@@ -109,7 +110,7 @@ export async function addMember(home: Home, name: string): Promise<Member> {
     });
   } catch (error) {
     if (isDuplicate(error)) {
-      throw new HttpError(409, `${name} is already in this home. Tap that name instead.`);
+      throw new HttpError(409, `${name} is already in this group. Tap that name instead.`);
     }
     throw error;
   }
@@ -126,7 +127,7 @@ async function prepareShares(home: Home, input: ExpenseInput): Promise<{ split: 
   const sharing = custom ? custom.map((s) => s.memberId) : input.memberIds;
   const known = new Set(members.map((m) => m.id));
   if (![input.payerId, input.addedBy, ...sharing].every((id) => known.has(id))) {
-    throw new HttpError(400, "Someone on this expense isn't in this home.");
+    throw new HttpError(400, "Someone on this expense isn't in this group.");
   }
   if (custom) {
     // The amounts were already checked to add up to the total.
@@ -158,7 +159,7 @@ async function startRepeating(
     [home.id],
   );
   if (rows[0].count >= MAX_RECURRING) {
-    throw new HttpError(400, `A home can have up to ${MAX_RECURRING} repeating expenses.`);
+    throw new HttpError(400, `A group can have up to ${MAX_RECURRING} repeating expenses.`);
   }
   const { timeZone } = input.repeat;
   await client.query(
@@ -294,7 +295,7 @@ export async function deleteExpense(home: Home, id: string) {
 export async function createPayment(home: Home, input: z.infer<typeof paymentInput>) {
   const known = new Set((await getMembers(home.id)).map((m) => m.id));
   if (!known.has(input.fromId) || !known.has(input.toId) || input.fromId === input.toId) {
-    throw new HttpError(400, "A payment needs two different people from this home.");
+    throw new HttpError(400, "A payment needs two different people from this group.");
   }
   await db().query(
     `insert into payments (id, home_id, from_member, to_member, amount_cents, date)

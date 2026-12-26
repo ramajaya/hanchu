@@ -74,17 +74,17 @@ export function suggestPayments(balances: Map<string, number>): Suggestion[] {
   }
 }
 
-/** Spending for one month ("YYYY-MM"). Payments are not spending, so they aren't passed in. */
-export function monthTotals(
+/** Spending for one month ("YYYY-MM"), or for all time when month is null. Payments are not spending, so they aren't passed in. */
+export function spendingTotals(
   expenses: Pick<Expense, "date" | "amountCents" | "category" | "shares">[],
-  month: string,
+  month: string | null,
   memberId: string,
 ) {
   let total = 0;
   let mine = 0;
   const byCategory = new Map<string, number>();
   for (const expense of expenses) {
-    if (!expense.date.startsWith(`${month}-`)) continue;
+    if (month && !expense.date.startsWith(`${month}-`)) continue;
     total += expense.amountCents;
     mine += expense.shares.find((s) => s.memberId === memberId)?.shareCents ?? 0;
     byCategory.set(expense.category, (byCategory.get(expense.category) ?? 0) + expense.amountCents);

@@ -23,5 +23,5 @@ export const POST = (request: Request, { params }: Context) =>
     if (!allowed) {
       throw new HttpError(429, "Quick fill has reached today's limit. Please fill it in below.");
     }
-    return quickFill(input, await getMembers(home.id));
+    return quickFill(input, await getMembers(home.id), home.kind);
   });

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { KINDS } from "@/lib/kinds";
+import type { GroupKind } from "@/lib/types";
 import { inputStyle } from "./ui";
 
-export function ShareLink({ token }: { token: string }) {
+export function ShareLink({ token, kind }: { token: string; kind: GroupKind }) {
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState(false);
   useEffect(() => setUrl(`${location.origin}/h/${token}`), [token]);
@@ -22,7 +24,7 @@ export function ShareLink({ token }: { token: string }) {
   return (
     <div>
       <label htmlFor="share-link" className="mb-1.5 block font-semibold">
-        Link for your roommates
+        {kind === "other" ? "Link for the group" : `Link for your ${KINDS[kind].people}`}
       </label>
       <div className="flex gap-2">
         <input
@@ -41,7 +43,7 @@ export function ShareLink({ token }: { token: string }) {
         </button>
       </div>
       <p className="mt-2 text-sm text-soft">
-        Anyone with this link can view and edit this home, so only share it with your roommates.
+        Anyone with this link can view and edit this {KINDS[kind].noun}, so only share it with people in it.
       </p>
     </div>
   );

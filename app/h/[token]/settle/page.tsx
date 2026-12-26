@@ -8,7 +8,7 @@ import { today } from "@/lib/dates";
 import { centsToInput, formatCents, parseDollars, suggestPayments, type Suggestion } from "@/lib/money";
 
 export default function SettlePage() {
-  const { base, balances } = useHome();
+  const { base, home, balances } = useHome();
   const suggestions = suggestPayments(balances);
 
   return (
@@ -18,7 +18,7 @@ export default function SettlePage() {
         <>
           <p className="mt-4 text-2xl font-bold">Everyone is settled up</p>
           <p className="mt-1 mb-8 text-soft">Nobody owes anything right now.</p>
-          <MainLink href={base}>Back to home</MainLink>
+          <MainLink href={base}>Back to {home.name}</MainLink>
         </>
       ) : (
         <>

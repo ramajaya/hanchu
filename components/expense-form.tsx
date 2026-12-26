@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { messageOf } from "@/lib/client";
 import { firstRepeat, formatDay, today } from "@/lib/dates";
 import { centsToInput, formatCents, parseDollars, splitEqually } from "@/lib/money";
-import { CATEGORIES, type Category, type Expense, type QuickFill, type Recurring, type Split, type UnclearField } from "@/lib/types";
+import { type Category, type Expense, type QuickFill, type Recurring, type Split, type UnclearField } from "@/lib/types";
 import { useHome } from "./home-provider";
 import { QuickFillPanel } from "./quick-fill-panel";
 import { BottomBar, ErrorNote, Field, Flag, inputStyle, MainButton, PageHeader, QuietButton } from "./ui";
@@ -24,7 +24,7 @@ const COPY = {
 };
 
 export function ExpenseForm({ mode, expense }: Props) {
-  const { base, home, me, change } = useHome();
+  const { base, home, copy, me, change } = useHome();
   const router = useRouter();
   const done = mode === "repeating" ? `${base}/repeating` : base;
   const recurringId = mode === "edit" ? expense.recurringId : null;
@@ -189,7 +189,7 @@ export function ExpenseForm({ mode, expense }: Props) {
         <fieldset>
           <legend className="mb-2 font-semibold">Category</legend>
           <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((option) => (
+            {copy.categories.map((option) => (
               <label
                 key={option}
                 className="flex min-h-11 cursor-pointer items-center rounded-full border border-[#8d8499] px-4 font-medium has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand/45"
@@ -319,7 +319,7 @@ export function ExpenseForm({ mode, expense }: Props) {
             </Link>
           </p>
         ) : (
-          mode !== "repeating" && (
+          mode !== "repeating" && copy.repeats && (
             <label className="flex min-h-13 cursor-pointer items-center gap-3">
               <input
                 type="checkbox"

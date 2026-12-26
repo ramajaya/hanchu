@@ -4,21 +4,37 @@ import { useState } from "react";
 import { useHome } from "@/components/home-provider";
 import { PageHeader } from "@/components/ui";
 import { formatMonth, shiftMonth, today } from "@/lib/dates";
-import { formatCents, monthTotals } from "@/lib/money";
+import { formatCents, spendingTotals } from "@/lib/money";
 
 export default function TotalsPage() {
-  const { base, home, me } = useHome();
+  const { base, home, copy, me } = useHome();
+  const [view, setView] = useState(copy.totals);
   const [month, setMonth] = useState(() => today().slice(0, 7));
-  const { total, mine, categories } = monthTotals(home.expenses, month, me.id);
+  const { total, mine, categories } = spendingTotals(home.expenses, view === "all" ? null : month, me.id);
 
   return (
     <main className="pb-8">
       <PageHeader title="Totals" back={base} />
-      <div className="flex items-center justify-between rounded-2xl bg-wash">
-        <MonthButton label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))} path="M15 5l-7 7 7 7" />
-        <h2 aria-live="polite" className="font-bold">{formatMonth(month)}</h2>
-        <MonthButton label="Next month" onClick={() => setMonth(shiftMonth(month, 1))} path="M9 5l7 7-7 7" />
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-wash p-1">
+        {(["month", "all"] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={view === option}
+            onClick={() => setView(option)}
+            className="min-h-11 rounded-lg font-semibold text-soft aria-pressed:bg-white aria-pressed:text-brand aria-pressed:shadow-sm"
+          >
+            {option === "month" ? "By month" : copy.allTime}
+          </button>
+        ))}
       </div>
+      {view === "month" && (
+        <div className="flex items-center justify-between rounded-2xl bg-wash">
+          <MonthButton label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))} path="M15 5l-7 7 7 7" />
+          <h2 aria-live="polite" className="font-bold">{formatMonth(month)}</h2>
+          <MonthButton label="Next month" onClick={() => setMonth(shiftMonth(month, 1))} path="M9 5l7 7-7 7" />
+        </div>
+      )}
 
       <dl className="mt-7 space-y-5">
         <div>
@@ -33,7 +49,7 @@ export default function TotalsPage() {
 
       <h3 className="mt-9 font-bold">By category</h3>
       {categories.length === 0 ? (
-        <p className="mt-2 text-soft">No expenses in {formatMonth(month)}.</p>
+        <p className="mt-2 text-soft">{view === "all" ? "No expenses yet." : `No expenses in ${formatMonth(month)}.`}</p>
       ) : (
         <ul className="mt-3 space-y-4">
           {categories.map(([category, cents]) => (
@@ -52,7 +68,7 @@ export default function TotalsPage() {
           ))}
         </ul>
       )}
-      <p className="mt-9 text-sm text-soft">Payments between roommates aren&rsquo;t counted as spending.</p>
+      <p className="mt-9 text-sm text-soft">Payments to each other aren&rsquo;t counted as spending.</p>
     </main>
   );
 }

@@ -53,7 +53,7 @@ try {
   await asha.waitForFunction(() => document.querySelector("#share-link")?.value);
   const link = await asha.locator("#share-link").inputValue();
   await shot(asha, "share");
-  await asha.getByRole("link", { name: "Go to your home" }).click();
+  await asha.getByRole("link", { name: "Open your home" }).click();
   await see(asha, "You're all settled up");
   await shot(asha, "home-empty");
 
@@ -69,7 +69,7 @@ try {
   await chitra.goto(link);
   await chitra.getByLabel("Not on the list? Add your name").fill("ben");
   await chitra.getByRole("button", { name: "Join this home" }).click();
-  await chitra.getByRole("alert").filter({ hasText: "already in this home" }).waitFor();
+  await chitra.getByRole("alert").filter({ hasText: "already in this group" }).waitFor();
   problems.length = 0; // The browser logs that expected 409.
   await chitra.getByLabel("Not on the list? Add your name").fill("Chitra");
   await chitra.getByRole("button", { name: "Join this home" }).click();
@@ -230,6 +230,45 @@ try {
   await chitra.getByRole("button", { name: "Not you?" }).click();
   await chitra.getByRole("button", { name: "Asha" }).click();
   await see(chitra, "You are owed $397.50");
+
+  // Chitra also starts a trip, with its own friends, categories and balances.
+  await chitra.getByRole("button", { name: "Not you?" }).click();
+  await chitra.getByRole("button", { name: "Chitra" }).click();
+  await chitra.getByRole("link", { name: "All groups" }).click();
+  await chitra.getByRole("link", { name: "New group" }).click();
+  await chitra.getByText("Trip", { exact: true }).click();
+  await chitra.getByLabel("Trip name").fill("Lake Tahoe");
+  await chitra.getByLabel("Your name").fill("Chitra");
+  await chitra.getByLabel("Friend 1").fill("Dev");
+  await shot(chitra, "new-trip");
+  await chitra.getByRole("button", { name: "Create trip" }).click();
+  await chitra.waitForFunction(() => document.querySelector("#share-link")?.value);
+  const tripLink = await chitra.locator("#share-link").inputValue();
+  await chitra.getByRole("link", { name: "Open your trip" }).click();
+  await see(chitra, "You're all settled up");
+  assert.equal(await chitra.getByRole("link", { name: "Repeating" }).count(), 0);
+  await addExpense(chitra, { title: "Cabin", amount: "250", category: "Stay" });
+  await see(chitra, "You are owed $125.00");
+  await shot(chitra, "home-trip");
+
+  const dev = await phone();
+  await dev.goto(tripLink);
+  await dev.getByRole("button", { name: "Dev" }).click();
+  await see(dev, "You owe $125.00");
+  await dev.getByRole("link", { name: "Totals" }).click();
+  await dev.getByRole("button", { name: "Whole trip", pressed: true }).waitFor();
+  await see(dev, "$250.00");
+  await shot(dev, "totals-trip");
+
+  // With two groups, Hanchu opens on the list.
+  await chitra.goto(BASE);
+  await chitra.getByRole("heading", { name: "Your groups" }).waitFor();
+  await chitra.getByRole("link", { name: /Lake Tahoe Trip You are owed \$125\.00/ }).waitFor();
+  await chitra.getByRole("link", { name: /Maple Street Home You owe \$397\.50/ }).waitFor();
+  await shot(chitra, "groups");
+  await chitra.getByRole("link", { name: /Maple Street/ }).click();
+  await see(chitra, "You owe $397.50");
+  console.log("✓ A home and a trip stay separate, and both are listed with their balances");
 
   assert.deepEqual(problems, []);
 

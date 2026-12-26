@@ -5,8 +5,8 @@ import "./globals.css";
 const figtree = Figtree({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Hanchu: share home costs fairly",
-  description: "Add shared expenses, see who owes whom, and settle up. No accounts needed.",
+  title: "Hanchu: share costs fairly",
+  description: "Split expenses at home, on trips or in any group, see who owes whom, and settle up. No accounts needed.",
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };

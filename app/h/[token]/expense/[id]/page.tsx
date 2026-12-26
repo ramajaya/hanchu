@@ -16,7 +16,7 @@ export default function EditPage() {
     return (
       <main>
         <PageHeader title="Expense not found" back={base} />
-        <p className="mb-6 text-soft">A roommate may have deleted it.</p>
+        <p className="mb-6 text-soft">Someone may have deleted it.</p>
         <MainLink href={base}>Back to {home.name}</MainLink>
       </main>
     );

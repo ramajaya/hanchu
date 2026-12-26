@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, device, messageOf } from "@/lib/client";
 import { computeBalances } from "@/lib/money";
+import { KINDS } from "@/lib/kinds";
 import type { HomeState, Member } from "@/lib/types";
 import { Logo, MainButton } from "./ui";
 import { WhoAreYou } from "./who-are-you";
@@ -12,6 +13,8 @@ type HomeContext = {
   token: string;
   base: string;
   home: HomeState;
+  /** Wording and categories for this kind of group. */
+  copy: (typeof KINDS)[HomeState["kind"]];
   me: Member;
   balances: Map<string, number>;
   nameOf: (id: string) => string;
@@ -65,6 +68,12 @@ export function HomeProvider({ token, children }: { token: string; children: Rea
     };
   }, [load, token]);
 
+  // Remember when this group was last opened, so the list of groups can be sorted.
+  const { name, kind } = home ?? {};
+  useEffect(() => {
+    if (name && kind && memberId) device.opened(token, name, kind);
+  }, [token, name, kind, memberId]);
+
   const balances = useMemo(
     () =>
       home
@@ -78,12 +87,12 @@ export function HomeProvider({ token, children }: { token: string; children: Rea
       <main className="pt-5">
         <Logo />
         <h1 className="mt-10 text-2xl font-bold">
-          {error.status === 404 ? "We can't find that home" : "We couldn't open your home"}
+          {error.status === 404 ? "We can't find that group" : "We couldn't open your group"}
         </h1>
         <p className="mt-2 mb-8 text-lg text-soft">{error.message}</p>
         {error.status === 404 ? (
-          <Link href="/?new=1" className="font-semibold text-brand underline">
-            Create a new home
+          <Link href="/groups" className="font-semibold text-brand underline">
+            See your groups
           </Link>
         ) : (
           <MainButton onClick={() => void load()}>Try again</MainButton>
@@ -96,7 +105,7 @@ export function HomeProvider({ token, children }: { token: string; children: Rea
     return (
       <main className="pt-5" aria-busy="true">
         <Logo />
-        <p className="mt-10 text-soft">Opening your home…</p>
+        <p className="mt-10 text-soft">Opening your group…</p>
       </main>
     );
   }
@@ -124,6 +133,7 @@ export function HomeProvider({ token, children }: { token: string; children: Rea
     token,
     base: `/h/${token}`,
     home,
+    copy: KINDS[home.kind],
     me,
     balances,
     nameOf: (id) => home.members.find((m) => m.id === id)?.name ?? "Someone",
