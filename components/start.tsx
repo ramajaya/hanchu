@@ -100,7 +100,7 @@ export function Start() {
           <MainButton type="submit" disabled={busy}>
             {busy ? "Creating…" : "Create home"}
           </MainButton>
-          <p className="mt-2 text-center text-sm text-soft">
+          <p className="mt-2 text-center text-sm text-balance text-soft">
             Joining a home? Open the link your roommate sent you.
           </p>
         </BottomBar>

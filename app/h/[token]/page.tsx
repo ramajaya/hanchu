@@ -41,7 +41,7 @@ export default function HomePage() {
       <section className="mt-7">
         <h1 className="text-soft wrap-anywhere">{home.name}</h1>
         <p
-          className={`mt-1 text-[2.1rem] leading-tight font-bold text-balance ${
+          className={`mt-1 text-3xl leading-tight font-bold text-balance ${
             mine > 0 ? "text-owed" : mine < 0 ? "text-owe" : ""
           }`}
         >
