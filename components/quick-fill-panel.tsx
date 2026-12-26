@@ -9,7 +9,7 @@ import { ErrorNote, inputStyle } from "./ui";
 
 const FAILED = "Couldn't read that. Please fill it in below.";
 const choice =
-  "flex min-h-13 items-center justify-center rounded-xl border-2 border-brand px-3 font-semibold text-brand hover:bg-wash disabled:opacity-60";
+  "flex min-h-13 items-center justify-center whitespace-nowrap rounded-xl border-2 border-brand px-3 font-semibold text-brand hover:bg-wash disabled:opacity-60";
 
 export function QuickFillPanel({ onFill }: { onFill: (fill: QuickFill) => void }) {
   const { token, me } = useHome();
