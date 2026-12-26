@@ -2,7 +2,8 @@
 
 A small, mobile-first web app for roommates to split home expenses. One person creates a home and shares its link. Everyone else opens it and taps their name. There are no accounts.
 
-- Add an expense and see who owes whom
+- Add an expense, split equally or by custom amounts, and see who owes whom
+- Repeat monthly bills such as rent and internet. Due ones are added when someone next opens the home, so no scheduler is needed
 - Settle up in as few payments as possible (Hanchu records payments; it doesn't move money)
 - See monthly totals by category
 - Optional: Claude fills in the form from a receipt photo or a sentence like "Internet $60, Ben paid"

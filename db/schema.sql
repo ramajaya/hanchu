@@ -59,3 +59,29 @@ create table if not exists daily_usage (
   count integer not null,
   primary key (key, day)
 );
+
+-- Custom amounts and monthly repeats. Only adds to what is there, so existing homes are untouched.
+create table if not exists recurring (
+  id uuid primary key default gen_random_uuid(),
+  home_id uuid not null references homes(id) on delete cascade,
+  title text not null,
+  amount_cents integer not null check (amount_cents > 0),
+  category text not null,
+  payer_id uuid not null,
+  added_by uuid not null,
+  split text not null check (split in ('equal', 'custom')),
+  shares jsonb not null,
+  day_of_month integer not null check (day_of_month between 1 and 31),
+  next_date date not null,
+  time_zone text not null,
+  created_at timestamptz not null default now(),
+  foreign key (home_id, payer_id) references members (home_id, id),
+  foreign key (home_id, added_by) references members (home_id, id)
+);
+create index if not exists recurring_home on recurring (home_id);
+
+alter table expenses add column if not exists split text not null default 'equal'
+  check (split in ('equal', 'custom'));
+alter table expenses add column if not exists recurring_id uuid
+  references recurring(id) on delete set null;
+create index if not exists expenses_recurring on expenses (recurring_id);

@@ -14,6 +14,7 @@ export const MAX_CENTS = 100_000_000; // $1,000,000.00
 
 export type Member = { id: string; name: string };
 export type Share = { memberId: string; shareCents: number };
+export type Split = "equal" | "custom";
 export type Expense = {
   id: string;
   title: string;
@@ -23,7 +24,21 @@ export type Expense = {
   payerId: string;
   addedBy: string;
   createdAt: string;
+  split: Split;
+  /** Set when this expense came from, or started, a monthly repeat that is still running. */
+  recurringId: string | null;
   shares: Share[];
+};
+export type Recurring = {
+  id: string;
+  title: string;
+  amountCents: number;
+  category: Category;
+  payerId: string;
+  addedBy: string;
+  split: Split;
+  shares: Share[];
+  nextDate: string;
 };
 export type Payment = {
   id: string;
@@ -38,6 +53,7 @@ export type HomeState = {
   members: Member[];
   expenses: Expense[];
   payments: Payment[];
+  recurring: Recurring[];
   aiEnabled: boolean;
 };
 

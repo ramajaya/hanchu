@@ -21,5 +21,5 @@ export default function EditPage() {
       </main>
     );
   }
-  return <ExpenseForm expense={expense} />;
+  return <ExpenseForm mode="edit" expense={expense} />;
 }

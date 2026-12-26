@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isRealDate } from "./dates";
+import { isRealDate, isTimeZone } from "./dates";
 import { CATEGORIES, MAX_CENTS, MAX_MEMBERS } from "./types";
 
 const name = (what: string) =>
@@ -23,7 +23,7 @@ export const homeInput = z.object({
     .max(MAX_MEMBERS - 1, `A home can have up to ${MAX_MEMBERS} people.`),
 });
 
-export const expenseInput = z.object({
+const expenseFields = z.object({
   id,
   title: z.string().trim().min(1, "Please enter a title.").max(80, "Please use a shorter title."),
   amountCents: cents,
@@ -32,7 +32,23 @@ export const expenseInput = z.object({
   payerId: id,
   addedBy: id,
   memberIds: z.array(id).min(1, "Please tick at least one person.").max(MAX_MEMBERS),
+  /** Left out for an equal split between memberIds. */
+  customShares: z
+    .array(z.object({ memberId: id, shareCents: cents }))
+    .min(1, "Please enter at least one person's amount.")
+    .max(MAX_MEMBERS)
+    .optional(),
+  /** Present when this expense should start repeating every month. */
+  repeat: z.object({ timeZone: z.string().max(64).refine(isTimeZone, "Unknown time zone.") }).optional(),
 });
+
+export const expenseInput = expenseFields
+  .refine((e) => !e.customShares || e.customShares.reduce((sum, s) => sum + s.shareCents, 0) === e.amountCents, {
+    message: "The amounts per person must add up to the total.",
+  })
+  .refine((e) => !e.customShares || new Set(e.customShares.map((s) => s.memberId)).size === e.customShares.length, {
+    message: "Someone is listed twice.",
+  });
 
 export const paymentInput = z.object({
   id,

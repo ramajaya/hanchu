@@ -1,27 +1,49 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { messageOf } from "@/lib/client";
-import { today } from "@/lib/dates";
+import { firstRepeat, formatDay, today } from "@/lib/dates";
 import { centsToInput, formatCents, parseDollars, splitEqually } from "@/lib/money";
-import { CATEGORIES, type Category, type Expense, type QuickFill, type UnclearField } from "@/lib/types";
+import { CATEGORIES, type Category, type Expense, type QuickFill, type Recurring, type Split, type UnclearField } from "@/lib/types";
 import { useHome } from "./home-provider";
 import { QuickFillPanel } from "./quick-fill-panel";
 import { BottomBar, ErrorNote, Field, Flag, inputStyle, MainButton, PageHeader, QuietButton } from "./ui";
 
-export function ExpenseForm({ expense }: { expense?: Expense }) {
+type Props =
+  | { mode: "add"; expense?: undefined }
+  | { mode: "edit"; expense: Expense }
+  /** Edits a monthly repeat. Only future months change. */
+  | { mode: "repeating"; expense: Recurring };
+
+const COPY = {
+  add: { title: "Add expense", date: "When was it?" },
+  edit: { title: "Edit expense", date: "When was it?" },
+  repeating: { title: "Edit repeating expense", date: "Next one on" },
+};
+
+export function ExpenseForm({ mode, expense }: Props) {
   const { base, home, me, change } = useHome();
   const router = useRouter();
+  const done = mode === "repeating" ? `${base}/repeating` : base;
+  const recurringId = mode === "edit" ? expense.recurringId : null;
   const [id] = useState(() => expense?.id ?? crypto.randomUUID());
   const [title, setTitle] = useState(expense?.title ?? "");
   const [amount, setAmount] = useState(expense ? centsToInput(expense.amountCents) : "");
-  const [date, setDate] = useState(expense?.date ?? today());
+  const [date, setDate] = useState(mode === "repeating" ? expense.nextDate : (expense?.date ?? today()));
   const [category, setCategory] = useState<Category | "">(expense?.category ?? "");
   const [payerId, setPayerId] = useState(expense?.payerId ?? me.id);
   const [ticked, setTicked] = useState<string[]>(
     expense?.shares.map((s) => s.memberId) ?? home.members.map((m) => m.id),
   );
+  const [split, setSplit] = useState<Split>(expense?.split ?? "equal");
+  const [custom, setCustom] = useState<Record<string, string>>(() =>
+    expense?.split === "custom"
+      ? Object.fromEntries(expense.shares.map((s) => [s.memberId, centsToInput(s.shareCents)]))
+      : {},
+  );
+  const [repeat, setRepeat] = useState(false);
   const [unclear, setUnclear] = useState<UnclearField[]>([]);
   const [busy, setBusy] = useState<"" | "save" | "delete">("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -33,6 +55,22 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
   const shares = new Map(
     cents && people.length ? splitEqually(cents, people).map((s) => [s.memberId, s.shareCents]) : [],
   );
+  // null marks an amount that can't be read. A blank or zero amount means that person pays nothing.
+  const customShares = people.map((memberId) => {
+    const text = (custom[memberId] ?? "").trim();
+    return { memberId, shareCents: /^[$0.]*$/.test(text) ? 0 : parseDollars(text) };
+  });
+  const customIsReadable = customShares.every((s) => s.shareCents !== null);
+  const left = (cents ?? 0) - customShares.reduce((sum, s) => sum + (s.shareCents ?? 0), 0);
+
+  function chooseSplit(next: Split) {
+    // Start from the equal split, so only the amounts that differ need typing.
+    if (next === "custom" && Object.keys(custom).length === 0) {
+      setCustom(Object.fromEntries([...shares].map(([id, share]) => [id, centsToInput(share)])));
+    }
+    setSplit(next);
+  }
+
   const flagged = (field: UnclearField) => unclear.includes(field);
   const checked = (field: UnclearField) => setUnclear((list) => list.filter((f) => f !== field));
 
@@ -44,6 +82,8 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
     setDate(fill.date ?? today());
     if (fill.payerId !== undefined) setPayerId(fill.payerId);
     if (fill.memberIds !== undefined) setTicked(fill.memberIds);
+    setSplit("equal");
+    setCustom({});
     setUnclear(fill.unclear);
     setError("");
   }
@@ -56,13 +96,22 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
     if (!category) return setError("Please pick a category.");
     if (!payerId) return setError("Please choose who paid.");
     if (!people.length) return setError("Please tick at least one person.");
+    if (split === "custom") {
+      if (!customIsReadable) return setError("Please check the amounts per person.");
+      if (left > 0) return setError(`${formatCents(left)} of the total isn't assigned to anyone yet.`);
+      if (left < 0) return setError(`The amounts per person are ${formatCents(-left)} over the total.`);
+    }
     setBusy("save");
     setError("");
-    const body = { id, title, amountCents: cents, date, category, payerId, addedBy: expense?.addedBy ?? me.id, memberIds: people };
+    const body = { id, title, amountCents: cents, date, category, payerId, addedBy: expense?.addedBy ?? me.id, memberIds: people,
+      customShares: split === "custom" ? customShares.filter((s) => s.shareCents) : undefined,
+      repeat: repeat ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : undefined,
+    };
     try {
-      if (expense) await change(`/expenses/${id}`, "PUT", body);
+      if (mode === "repeating") await change(`/recurring/${id}`, "PUT", body);
+      else if (mode === "edit") await change(`/expenses/${id}`, "PUT", body);
       else await change("/expenses", "POST", body);
-      router.replace(base);
+      router.replace(done);
     } catch (e) {
       setError(messageOf(e));
       setBusy("");
@@ -73,8 +122,8 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
     setBusy("delete");
     setError("");
     try {
-      await change(`/expenses/${id}`, "DELETE");
-      router.replace(base);
+      await change(mode === "repeating" ? `/recurring/${id}` : `/expenses/${id}`, "DELETE");
+      router.replace(done);
     } catch (e) {
       setError(messageOf(e));
       setBusy("");
@@ -86,9 +135,14 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
 
   return (
     <main>
-      <PageHeader title={expense ? "Edit expense" : "Add expense"} back={base} />
-      {!expense && home.aiEnabled && <QuickFillPanel onFill={applyQuickFill} />}
-      <form onSubmit={save} noValidate className="space-y-6">
+      <PageHeader title={COPY[mode].title} back={done} />
+      {mode === "repeating" && (
+        <p className="mb-6 text-soft">
+          Changes apply from the next one on. Expenses already added stay as they are.
+        </p>
+      )}
+      {mode === "add" && home.aiEnabled && <QuickFillPanel onFill={applyQuickFill} />}
+      <form onSubmit={save} onChange={() => setError("")} noValidate className="space-y-6">
         <Field
           label="Title"
           value={title}
@@ -103,7 +157,7 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
         <label className="block">
           <span className="mb-1.5 block font-semibold">Amount</span>
           <span className="relative block">
-            <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-3xl font-bold text-soft">
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-3xl font-bold text-soft">
               $
             </span>
             <input
@@ -121,7 +175,7 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
           {flagged("amount") && <Flag>Please enter the amount</Flag>}
         </label>
         <Field
-          label="When was it?"
+          label={COPY[mode].date}
           type="date"
           value={date}
           flagged={flagged("date")}
@@ -178,15 +232,32 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
                 </option>
               ))}
             </select>
-            , split equally between{" "}
+            , split between{" "}
             <strong>{everyone ? "everyone" : `${people.length} ${people.length === 1 ? "person" : "people"}`}</strong>.
           </legend>
           {flagged("payer") && <Flag>Please choose who paid</Flag>}
           {flagged("people") && <Flag>Please check who shares this</Flag>}
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-wash p-1">
+            {(["equal", "custom"] as const).map((option) => (
+              <label
+                key={option}
+                className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg font-semibold text-soft has-checked:bg-white has-checked:text-brand has-checked:shadow-sm has-focus-visible:outline-3 has-focus-visible:outline-brand/45"
+              >
+                <input
+                  type="radio"
+                  name="split"
+                  className="sr-only"
+                  checked={split === option}
+                  onChange={() => chooseSplit(option)}
+                />
+                {option === "equal" ? "Equally" : "Custom amounts"}
+              </label>
+            ))}
+          </div>
           <ul className={`mt-2 divide-y divide-line rounded-xl ${flagged("people") ? "bg-flag px-3" : ""}`}>
             {home.members.map((m) => (
-              <li key={m.id}>
-                <label className="flex min-h-13 cursor-pointer items-center gap-3">
+              <li key={m.id} className="flex min-h-13 items-center gap-3">
+                <label className="flex min-h-13 grow cursor-pointer items-center gap-3">
                   <input
                     type="checkbox"
                     className="size-6 shrink-0 accent-brand"
@@ -197,34 +268,92 @@ export function ExpenseForm({ expense }: { expense?: Expense }) {
                     }}
                   />
                   <span className="grow font-medium wrap-anywhere">{m.id === me.id ? `${m.name} (you)` : m.name}</span>
-                  <span className="tabular-nums text-soft">
-                    {shares.has(m.id) ? formatCents(shares.get(m.id)!) : ""}
-                  </span>
+                  {split === "equal" && (
+                    <span className="tabular-nums text-soft">
+                      {shares.has(m.id) ? formatCents(shares.get(m.id)!) : ""}
+                    </span>
+                  )}
                 </label>
+                {split === "custom" && ticked.includes(m.id) && (
+                  <span className="relative my-1.5 w-32 shrink-0">
+                    <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-soft">$</span>
+                    <input
+                      aria-label={`${m.name}'s amount`}
+                      value={custom[m.id] ?? ""}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0.00"
+                      onChange={(e) => setCustom({ ...custom, [m.id]: e.target.value })}
+                      className={`${inputStyle()} pl-7 tabular-nums`}
+                    />
+                  </span>
+                )}
               </li>
             ))}
           </ul>
           <p aria-live="polite" className="mt-2 min-h-6 font-semibold">
-            {each.length > 0 &&
+            {split === "custom" && cents !== null && (
+              <span className={left === 0 && customIsReadable ? "text-owed" : "text-owe"}>
+                {!customIsReadable
+                  ? "Please check the amounts per person"
+                  : left === 0
+                    ? `Adds up to ${formatCents(cents)}`
+                    : left > 0
+                      ? `${formatCents(left)} left to assign`
+                      : `${formatCents(-left)} over the total`}
+              </span>
+            )}
+            {split === "equal" &&
+              each.length > 0 &&
               (each[0] === each[each.length - 1]
                 ? `${formatCents(each[0])} per person`
                 : `About ${formatCents(each[each.length - 1])} per person`)}
           </p>
         </fieldset>
 
+        {recurringId ? (
+          <p className="text-soft">
+            This repeats every month. Changes here only affect this one.{" "}
+            <Link href={`${base}/repeating/${recurringId}`} className="font-semibold text-brand underline">
+              Change future months
+            </Link>
+          </p>
+        ) : (
+          mode !== "repeating" && (
+            <label className="flex min-h-13 cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-6 shrink-0 accent-brand"
+                checked={repeat}
+                onChange={(e) => setRepeat(e.target.checked)}
+              />
+              <span>
+                <span className="block font-semibold">Repeat every month</span>
+                {repeat && date && (
+                  <span className="block text-soft">
+                    Hanchu adds the next one on {formatDay(firstRepeat(date, today()))}.
+                  </span>
+                )}
+              </span>
+            </label>
+          )
+        )}
+
         {expense && (
           <div>
             {confirmDelete ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">Delete it for everyone?</span>
+                <span className="font-medium">
+                  {mode === "repeating" ? "Stop adding this each month?" : "Delete it for everyone?"}
+                </span>
                 <QuietButton onClick={remove} disabled={busy !== ""} className="text-[#9b1c1c]!">
-                  {busy === "delete" ? "Deleting…" : "Yes, delete"}
+                  {busy === "delete" ? "Saving…" : mode === "repeating" ? "Yes, stop" : "Yes, delete"}
                 </QuietButton>
                 <QuietButton onClick={() => setConfirmDelete(false)}>Keep it</QuietButton>
               </div>
             ) : (
               <QuietButton onClick={() => setConfirmDelete(true)} className="-ml-3 text-[#9b1c1c]!">
-                Delete expense
+                {mode === "repeating" ? "Stop repeating" : recurringId ? "Delete only this one" : "Delete expense"}
               </QuietButton>
             )}
           </div>

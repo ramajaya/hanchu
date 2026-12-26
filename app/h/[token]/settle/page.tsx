@@ -70,7 +70,7 @@ function SuggestionRow({ suggestion }: { suggestion: Suggestion }) {
           <label className="grow">
             <span className="mb-1 block text-sm text-soft">Amount paid</span>
             <span className="relative block">
-              <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-soft">$</span>
+              <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-soft">$</span>
               <input
                 value={amount}
                 inputMode="decimal"

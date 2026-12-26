@@ -74,10 +74,11 @@ export default function HomePage() {
         </section>
       )}
 
-      <nav className="mt-4 grid grid-cols-2 gap-2.5">
+      <nav className="mt-4 grid grid-cols-3 gap-2.5">
         {[
           ["Settle up", "settle"],
           ["Totals", "totals"],
+          ["Repeating", "repeating"],
         ].map(([label, path]) => (
           <Link
             key={path}
@@ -130,6 +131,7 @@ function ExpenseRow({ expense }: { expense: Expense }) {
         <span className="block text-sm text-soft wrap-anywhere">
           {formatDay(expense.date)}, {paid ? "you" : nameOf(expense.payerId)} paid{" "}
           {formatCents(expense.amountCents)}
+          {expense.recurringId && ", repeats monthly"}
         </span>
       </span>
       {paid && lent > 0 && <Amount label="You lent" cents={lent} color="text-owed" />}

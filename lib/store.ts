@@ -1,14 +1,20 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
 import type { z } from "zod";
+import { firstRepeat, nextMonthly, todayIn } from "./dates";
 import { db, transaction } from "./db";
 import { HttpError } from "./http-error";
 import { splitEqually } from "./money";
-import { MAX_MEMBERS, type HomeState, type Member } from "./types";
+import { MAX_MEMBERS, type HomeState, type Member, type Recurring, type Share, type Split } from "./types";
 import type { expenseInput, homeInput, paymentInput } from "./validation";
 
 export type Home = { id: string; name: string };
 
 const isDuplicate = (error: unknown) => (error as { code?: string })?.code === "23505";
+
+/** Makes changes to one home wait for each other until the transaction ends. */
+const lockHome = (client: PoolClient, home: Home) =>
+  client.query("select 1 from homes where id = $1 for update", [home.id]);
 
 /** Every read and write goes through here first: no valid token, no home. */
 export async function requireHome(token: string): Promise<Home> {
@@ -48,11 +54,13 @@ export async function getMembers(homeId: string): Promise<Member[]> {
 }
 
 export async function getState(home: Home): Promise<HomeState> {
-  const [members, expenses, payments] = await Promise.all([
+  await addDueExpenses(home);
+  const [members, expenses, payments, recurring] = await Promise.all([
     getMembers(home.id),
     db().query(
       `select e.id, e.title, e.amount_cents as "amountCents", e.date::text, e.category,
               e.payer_id as "payerId", e.added_by as "addedBy", e.created_at as "createdAt",
+              e.split, e.recurring_id as "recurringId",
               json_agg(json_build_object('memberId', s.member_id, 'shareCents', s.share_cents)
                        order by m.position) as shares
        from expenses e
@@ -69,12 +77,14 @@ export async function getState(home: Home): Promise<HomeState> {
        from payments where home_id = $1 order by date desc, created_at desc`,
       [home.id],
     ),
+    db().query<RecurringRow>(selectRecurring, [home.id]),
   ]);
   return {
     name: home.name,
     members,
     expenses: expenses.rows,
     payments: payments.rows,
+    recurring: recurring.rows.map(({ dayOfMonth: _day, timeZone: _zone, ...repeat }) => repeat),
     aiEnabled: Boolean(process.env.ANTHROPIC_API_KEY),
   };
 }
@@ -82,8 +92,8 @@ export async function getState(home: Home): Promise<HomeState> {
 export async function addMember(home: Home, name: string): Promise<Member> {
   try {
     return await transaction(async (client) => {
-      // Lock the home so two people joining at once can't take the same place.
-      await client.query("select 1 from homes where id = $1 for update", [home.id]);
+      // Two people joining at once must not take the same place.
+      await lockHome(client, home);
       const { rows } = await client.query<{ count: number }>(
         "select count(*)::int as count from members where home_id = $1",
         [home.id],
@@ -105,56 +115,175 @@ export async function addMember(home: Home, name: string): Promise<Member> {
   }
 }
 
-/** Checks everyone belongs to this home, then splits in home order so rounding is predictable. */
-async function prepareShares(home: Home, input: z.infer<typeof expenseInput>) {
+type ExpenseInput = z.infer<typeof expenseInput>;
+
+const MAX_RECURRING = 50;
+
+/** Checks everyone belongs to this home, then works out each person's share in home order. */
+async function prepareShares(home: Home, input: ExpenseInput): Promise<{ split: Split; shares: Share[] }> {
   const members = await getMembers(home.id);
+  const custom = input.customShares;
+  const sharing = custom ? custom.map((s) => s.memberId) : input.memberIds;
   const known = new Set(members.map((m) => m.id));
-  if (![input.payerId, input.addedBy, ...input.memberIds].every((id) => known.has(id))) {
+  if (![input.payerId, input.addedBy, ...sharing].every((id) => known.has(id))) {
     throw new HttpError(400, "Someone on this expense isn't in this home.");
   }
-  const ticked = new Set(input.memberIds);
-  return splitEqually(
-    input.amountCents,
-    members.filter((m) => ticked.has(m.id)).map((m) => m.id),
+  if (custom) {
+    // The amounts were already checked to add up to the total.
+    const shares = members.flatMap((m) => custom.filter((s) => s.memberId === m.id));
+    return { split: "custom", shares };
+  }
+  // Home order keeps rounding predictable.
+  const people = members.filter((m) => sharing.includes(m.id)).map((m) => m.id);
+  return { split: "equal", shares: splitEqually(input.amountCents, people) };
+}
+
+const insertShares = (client: PoolClient, expenseId: string, shares: Share[]) =>
+  client.query(
+    `insert into expense_shares (expense_id, member_id, share_cents)
+     select $1, * from unnest($2::uuid[], $3::int[])`,
+    [expenseId, shares.map((s) => s.memberId), shares.map((s) => s.shareCents)],
+  );
+
+/** Starts a monthly repeat from this expense and links the two. */
+async function startRepeating(
+  client: PoolClient,
+  home: Home,
+  input: ExpenseInput,
+  { split, shares }: { split: Split; shares: Share[] },
+) {
+  if (!input.repeat) return;
+  const { rows } = await client.query<{ count: number }>(
+    "select count(*)::int as count from recurring where home_id = $1",
+    [home.id],
+  );
+  if (rows[0].count >= MAX_RECURRING) {
+    throw new HttpError(400, `A home can have up to ${MAX_RECURRING} repeating expenses.`);
+  }
+  const { timeZone } = input.repeat;
+  await client.query(
+    `with started as (
+       insert into recurring (home_id, title, amount_cents, category, payer_id, added_by, split, shares,
+                              day_of_month, next_date, time_zone)
+       values ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id
+     )
+     update expenses set recurring_id = started.id from started where expenses.id = $1`,
+    [
+      input.id, home.id, input.title, input.amountCents, input.category, input.payerId, input.addedBy,
+      split, JSON.stringify(shares), Number(input.date.slice(8)),
+      firstRepeat(input.date, todayIn(timeZone)), timeZone,
+    ],
   );
 }
 
-const insertShares = `insert into expense_shares (expense_id, member_id, share_cents)
-  select $1, * from unnest($2::uuid[], $3::int[])`;
-
-export async function createExpense(home: Home, input: z.infer<typeof expenseInput>) {
-  const shares = await prepareShares(home, input);
+export async function createExpense(home: Home, input: ExpenseInput) {
+  const prepared = await prepareShares(home, input);
   await transaction(async (client) => {
     // The id comes from the browser, so retrying after a dropped connection can't add it twice.
     const inserted = await client.query(
-      `insert into expenses (id, home_id, title, amount_cents, date, category, payer_id, added_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
-      [input.id, home.id, input.title, input.amountCents, input.date, input.category, input.payerId, input.addedBy],
+      `insert into expenses (id, home_id, title, amount_cents, date, category, payer_id, added_by, split)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing`,
+      [
+        input.id, home.id, input.title, input.amountCents, input.date, input.category,
+        input.payerId, input.addedBy, prepared.split,
+      ],
     );
     if (inserted.rowCount === 0) return;
-    await client.query(insertShares, [
-      input.id,
-      shares.map((s) => s.memberId),
-      shares.map((s) => s.shareCents),
-    ]);
+    await insertShares(client, input.id, prepared.shares);
+    await startRepeating(client, home, input, prepared);
   });
 }
 
-export async function updateExpense(home: Home, input: z.infer<typeof expenseInput>) {
-  const shares = await prepareShares(home, input);
+/** Changes this one expense. A monthly repeat it belongs to stays as it is. */
+export async function updateExpense(home: Home, input: ExpenseInput) {
+  const prepared = await prepareShares(home, input);
   await transaction(async (client) => {
-    const updated = await client.query(
-      `update expenses set title = $3, amount_cents = $4, date = $5, category = $6, payer_id = $7
-       where id = $1 and home_id = $2`,
-      [input.id, home.id, input.title, input.amountCents, input.date, input.category, input.payerId],
+    const updated = await client.query<{ recurring_id: string | null }>(
+      `update expenses set title = $3, amount_cents = $4, date = $5, category = $6, payer_id = $7, split = $8
+       where id = $1 and home_id = $2 returning recurring_id`,
+      [
+        input.id, home.id, input.title, input.amountCents, input.date, input.category,
+        input.payerId, prepared.split,
+      ],
     );
     if (updated.rowCount === 0) throw new HttpError(404, "Someone already deleted this expense.");
     await client.query("delete from expense_shares where expense_id = $1", [input.id]);
-    await client.query(insertShares, [
-      input.id,
-      shares.map((s) => s.memberId),
-      shares.map((s) => s.shareCents),
-    ]);
+    await insertShares(client, input.id, prepared.shares);
+    if (!updated.rows[0].recurring_id) await startRepeating(client, home, input, prepared);
+  });
+}
+
+/** Changes a monthly repeat from its next date on. Expenses already added stay as they are. */
+export async function updateRecurring(home: Home, input: ExpenseInput) {
+  const { split, shares } = await prepareShares(home, input);
+  await transaction(async (client) => {
+    await lockHome(client, home);
+    const { rows } = await client.query<{ next_date: string; time_zone: string }>(
+      "select next_date::text, time_zone from recurring where id = $1 and home_id = $2",
+      [input.id, home.id],
+    );
+    if (!rows[0]) throw new HttpError(404, "Someone already stopped this from repeating.");
+    if (input.date < todayIn(rows[0].time_zone)) {
+      throw new HttpError(400, "Please pick today or a later date for the next one.");
+    }
+    await client.query(
+      `update recurring set title = $2, amount_cents = $3, category = $4, payer_id = $5, split = $6, shares = $7,
+         next_date = $8::date,
+         -- "The 31st" can fall on Feb 28. Only a date the user really changed moves the day.
+         day_of_month = case when next_date = $8::date then day_of_month else extract(day from $8::date)::int end
+       where id = $1`,
+      [
+        input.id, input.title, input.amountCents, input.category, input.payerId, split,
+        JSON.stringify(shares), input.date,
+      ],
+    );
+  });
+}
+
+export async function stopRecurring(home: Home, id: string) {
+  await transaction(async (client) => {
+    await lockHome(client, home);
+    await client.query("delete from recurring where id = $1 and home_id = $2", [id, home.id]);
+  });
+}
+
+type RecurringRow = Recurring & { dayOfMonth: number; timeZone: string };
+
+const selectRecurring = `
+  select id, title, amount_cents as "amountCents", category, payer_id as "payerId", added_by as "addedBy",
+         split, shares, next_date::text as "nextDate", day_of_month as "dayOfMonth", time_zone as "timeZone"
+  from recurring where home_id = $1 order by next_date, created_at`;
+
+const isDue = (r: RecurringRow) => r.nextDate <= todayIn(r.timeZone);
+
+/**
+ * Adds every repeat that has come due, including any missed while nobody had the app open.
+ * This runs when someone opens the home, so no paid scheduler is needed.
+ */
+async function addDueExpenses(home: Home): Promise<void> {
+  const { rows } = await db().query<RecurringRow>(selectRecurring, [home.id]);
+  if (!rows.some(isDue)) return;
+  await transaction(async (client) => {
+    // Two roommates opening the home together must not add the same month twice.
+    await lockHome(client, home);
+    const fresh = await client.query<RecurringRow>(selectRecurring, [home.id]);
+    for (const repeat of fresh.rows.filter(isDue)) {
+      const until = todayIn(repeat.timeZone);
+      let date = repeat.nextDate;
+      for (; date <= until; date = nextMonthly(date, repeat.dayOfMonth)) {
+        const id = randomUUID();
+        await client.query(
+          `insert into expenses (id, home_id, title, amount_cents, date, category, payer_id, added_by, split, recurring_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [
+            id, home.id, repeat.title, repeat.amountCents, date, repeat.category,
+            repeat.payerId, repeat.addedBy, repeat.split, repeat.id,
+          ],
+        );
+        await insertShares(client, id, repeat.shares);
+      }
+      await client.query("update recurring set next_date = $2 where id = $1", [repeat.id, date]);
+    }
   });
 }
 
