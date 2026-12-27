@@ -75,7 +75,7 @@ jobs:
             const { devices } = JSON.parse(require("fs").readFileSync(0));
             const newest = Object.keys(devices).filter((r) => r.includes("iOS") && devices[r].length)
               .sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
-            console.log(devices[newest].find((d) => d.name.startsWith("iPhone")).udid);')
+            console.log(devices[newest].find((d) => /^iPhone \d+ Pro$/.test(d.name)).udid);')
           echo "PHONE=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone"
