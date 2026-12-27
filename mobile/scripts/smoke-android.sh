@@ -5,13 +5,17 @@ adb install "$1"
 adb shell am start -W -n app.vercel.hanchu/.MainActivity
 for _ in $(seq 20); do
   sleep 3
-  adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || continue
-  if adb shell cat /sdcard/screen.xml | grep -q "Share costs fairly"; then
+  adb shell uiautomator dump /sdcard/screen.xml || continue
+  adb shell cat /sdcard/screen.xml > screen.xml
+  if grep -q "Share costs fairly" screen.xml; then
     adb exec-out screencap -p > android-screen.png
     echo "The first screen is showing"
     exit 0
   fi
 done
 adb exec-out screencap -p > android-screen.png
-adb logcat -d | grep -iE "capacitor|chromium|AndroidRuntime" | tail -40
+echo "What the phone says is on screen:"
+grep -oE '(text|package|class)="[^"]+"' screen.xml | sort | uniq -c || true
+adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+echo "IMG:$(base64 -w0 android-screen.png)"
 exit 1

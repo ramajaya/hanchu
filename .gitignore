@@ -11,3 +11,4 @@ mobile/dist
 *.jks
 *.p8
 mobile/*-screen.png
+mobile/screen.xml
