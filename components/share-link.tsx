@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { KINDS } from "@/lib/kinds";
+import { platform } from "@/lib/platform";
 import type { GroupKind } from "@/lib/types";
-import { inputStyle } from "./ui";
+import { inputStyle, MainButton } from "./ui";
 
 export function ShareLink({ token, kind }: { token: string; kind: GroupKind }) {
   const [url, setUrl] = useState("");
   const [copied, setCopied] = useState(false);
-  useEffect(() => setUrl(`${location.origin}/h/${token}`), [token]);
+  useEffect(() => setUrl(`${platform.origin || location.origin}/h/${token}`), [token]);
 
   async function copy() {
     try {
@@ -20,6 +21,10 @@ export function ShareLink({ token, kind }: { token: string; kind: GroupKind }) {
       document.querySelector<HTMLInputElement>("#share-link")?.select();
     }
   }
+
+  // Closing the share sheet without sending counts as an error, and needs no message.
+  const share = () =>
+    platform.share?.({ title: "Hanchu", text: `Join our ${KINDS[kind].noun} on Hanchu`, url }).catch(() => {});
 
   return (
     <div>
@@ -42,6 +47,11 @@ export function ShareLink({ token, kind }: { token: string; kind: GroupKind }) {
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
+      {platform.share && (
+        <div className="mt-2.5">
+          <MainButton onClick={share}>Send the link</MainButton>
+        </div>
+      )}
       <p className="mt-2 text-sm text-soft">
         Anyone with this link can view and edit this {KINDS[kind].noun}, so only share it with people in it.
       </p>

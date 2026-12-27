@@ -6,3 +6,8 @@ node_modules
 .vercel
 next-env.d.ts
 *.tsbuildinfo
+mobile/dist
+*.keystore
+*.jks
+*.p8
+mobile/*-screen.png

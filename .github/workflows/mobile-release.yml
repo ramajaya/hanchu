@@ -1,0 +1,78 @@
+name: Release the apps
+
+# Run by hand from the Actions tab. mobile/README.md lists the secrets each part needs.
+on:
+  workflow_dispatch:
+    inputs:
+      android:
+        description: Make the Google Play file
+        type: boolean
+        default: true
+      ios:
+        description: Send a build to App Store Connect
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  # Both stores want a higher number each time.
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  android:
+    if: inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm ci --prefix mobile
+      - run: npm run sync
+        working-directory: mobile
+      - name: Build and sign
+        working-directory: mobile/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Add the ANDROID_KEYSTORE_BASE64 secret first. See mobile/README.md."; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          ./gradlew --no-daemon bundleRelease
+      - uses: actions/upload-artifact@v6
+        with:
+          name: hanchu-google-play-${{ github.run_number }}
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+  ios:
+    if: inputs.ios
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: npm ci && npm ci --prefix mobile
+      - run: npm run sync
+        working-directory: mobile
+      - run: mobile/ios/archive.sh
+      - name: Sign and send to App Store Connect
+        working-directory: mobile/ios
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+          KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          test -n "$KEY" || { echo "::error::Add the APPLE_ secrets first. See mobile/README.md."; exit 1; }
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          plutil -insert teamID -string "$TEAM" ExportOptions.plist
+          xcodebuild -exportArchive -archivePath build/Hanchu.xcarchive -exportPath build/export \
+            -exportOptionsPlist ExportOptions.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"

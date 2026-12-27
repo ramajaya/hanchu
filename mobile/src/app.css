@@ -1,0 +1,39 @@
+@import "@fontsource-variable/figtree";
+@import "../../app/globals.css";
+@source "../../app";
+@source "../../components";
+@source "../index.html";
+
+html {
+  font-family: "Figtree Variable", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Keep clear of the clock and camera, and stop the page showing behind them when it scrolls. */
+body {
+  padding-top: env(safe-area-inset-top);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  background: #fff;
+  z-index: 10;
+}
+.min-h-dvh {
+  min-height: calc(100dvh - env(safe-area-inset-top));
+}
+
+/* Taps should feel like an app, not a web page. */
+a,
+button,
+label {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+a:active,
+button:active {
+  opacity: 0.7;
+}

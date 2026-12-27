@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { messageOf } from "@/lib/client";
 import { firstRepeat, formatDay, today } from "@/lib/dates";
 import { centsToInput, formatCents, parseDollars, splitEqually } from "@/lib/money";
+import { platform } from "@/lib/platform";
 import { type Category, type Expense, type QuickFill, type Recurring, type Split, type UnclearField } from "@/lib/types";
 import { useHome } from "./home-provider";
 import { QuickFillPanel } from "./quick-fill-panel";
@@ -141,7 +142,7 @@ export function ExpenseForm({ mode, expense }: Props) {
           Changes apply from the next one on. Expenses already added stay as they are.
         </p>
       )}
-      {mode === "add" && home.aiEnabled && <QuickFillPanel onFill={applyQuickFill} />}
+      {mode === "add" && home.aiEnabled && !platform.isApp && <QuickFillPanel onFill={applyQuickFill} />}
       <form onSubmit={save} onChange={() => setError("")} noValidate className="space-y-6">
         <Field
           label="Title"
