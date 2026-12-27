@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mobile-check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -42,6 +46,9 @@ jobs:
           arch: x86_64
           working-directory: mobile
           script: scripts/smoke-android.sh android/app/build/outputs/apk/release/app-release.apk
+      - name: TEMPORARY show the screen
+        if: always()
+        run: cd mobile && convert android-screen.png -resize x1000 -quality 50 s.jpg && echo "IMG:$(base64 -w0 s.jpg)"
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: android-screen, path: mobile/android-screen.png }
@@ -57,8 +64,30 @@ jobs:
       - run: npm run sync
         working-directory: mobile
       - run: mobile/ios/archive.sh
+      - name: Start an iPhone simulator
+        timeout-minutes: 10
+        run: |
+          xcrun simctl list devices available
+          phone=$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0));
+            const newest = Object.keys(devices).filter((r) => r.includes("iOS") && devices[r].length)
+              .sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+            console.log(devices[newest].find((d) => d.name.startsWith("iPhone")).udid);')
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone"
+      - name: Build for the simulator
+        timeout-minutes: 10
+        working-directory: mobile/ios
+        run: |
+          xcodebuild -quiet -project App/App.xcodeproj -scheme App -configuration Release \
+            -destination "id=$PHONE" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO build
       - name: Open it on an iPhone
-        run: mobile/scripts/smoke-ios.sh
+        timeout-minutes: 10
+        run: mobile/scripts/smoke-ios.sh "$PHONE"
+      - name: TEMPORARY show the screen
+        if: always()
+        run: cd mobile && sips -Z 1000 -s format jpeg -s formatOptions 50 ios-screen.png --out s.jpg && echo "IMG:$(base64 -i s.jpg)"
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: ios-screen, path: mobile/ios-screen.png }

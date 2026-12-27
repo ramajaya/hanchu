@@ -1,19 +1,18 @@
 #!/bin/sh
-# Builds for the iPhone simulator, opens the app and waits for the first screen.
+# Opens the app on a started iPhone simulator and waits for the first screen: smoke-ios.sh <device id>
 set -eu
 cd "$(dirname "$0")/.."
-xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
-  -destination "generic/platform=iOS Simulator" -derivedDataPath ios/build/simulator CODE_SIGNING_ALLOWED=NO build
-phone=$(xcrun simctl list devices available -j | node -e '
-  const { devices } = JSON.parse(require("fs").readFileSync(0));
-  console.log(Object.values(devices).flat().find((d) => d.name.startsWith("iPhone")).udid);')
-xcrun simctl bootstatus "$phone" -b
-xcrun simctl install "$phone" ios/build/simulator/Build/Products/Release-iphonesimulator/App.app
-xcrun simctl launch "$phone" app.vercel.hanchu
+swiftc -O scripts/read-screen.swift -o ios/build/read-screen
+echo "Installing"
+xcrun simctl install "$1" ios/build/simulator/Build/Products/Release-iphonesimulator/App.app
+echo "Opening"
+xcrun simctl launch "$1" app.vercel.hanchu
 for _ in $(seq 20); do
   sleep 3
-  xcrun simctl io "$phone" screenshot ios-screen.png
-  if swift scripts/read-screen.swift ios-screen.png | tee /dev/stderr | grep -q "Share costs fairly"; then
+  xcrun simctl io "$1" screenshot ios-screen.png
+  ios/build/read-screen ios-screen.png > ios/build/screen.txt
+  cat ios/build/screen.txt
+  if grep -q "Share costs fairly" ios/build/screen.txt; then
     echo "The first screen is showing"
     exit 0
   fi
