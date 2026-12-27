@@ -46,9 +46,6 @@ jobs:
           arch: x86_64
           working-directory: mobile
           script: scripts/smoke-android.sh android/app/build/outputs/apk/release/app-release.apk
-      - name: TEMPORARY show the screen
-        if: always()
-        run: echo "IMG:$(base64 -w0 mobile/android-screen.png)"
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: android-screen, path: mobile/android-screen.png }
@@ -64,6 +61,12 @@ jobs:
       - run: npm run sync
         working-directory: mobile
       - run: mobile/ios/archive.sh
+      - name: Build for the simulator
+        timeout-minutes: 10
+        working-directory: mobile/ios
+        run: |
+          xcodebuild -quiet -project App/App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO build
       - name: Start an iPhone simulator
         timeout-minutes: 10
         run: |
@@ -76,12 +79,6 @@ jobs:
           echo "PHONE=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone"
-      - name: Build for the simulator
-        timeout-minutes: 10
-        working-directory: mobile/ios
-        run: |
-          xcodebuild -quiet -project App/App.xcodeproj -scheme App -configuration Release \
-            -destination "id=$PHONE" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO build
       - name: Open it on an iPhone
         timeout-minutes: 10
         run: mobile/scripts/smoke-ios.sh "$PHONE"
