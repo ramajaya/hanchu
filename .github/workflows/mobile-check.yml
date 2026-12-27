@@ -48,7 +48,7 @@ jobs:
           script: scripts/smoke-android.sh android/app/build/outputs/apk/release/app-release.apk
       - name: TEMPORARY show the screen
         if: always()
-        run: cd mobile && convert android-screen.png -resize x1000 -quality 50 s.jpg && echo "IMG:$(base64 -w0 s.jpg)"
+        run: echo "IMG:$(base64 -w0 mobile/android-screen.png)"
       - if: always()
         uses: actions/upload-artifact@v6
         with: { name: android-screen, path: mobile/android-screen.png }
