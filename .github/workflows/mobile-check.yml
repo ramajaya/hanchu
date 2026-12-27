@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   android:
+    # TEMPORARY: several tries, to catch the check that fails now and then.
+    strategy: { fail-fast: false, matrix: { try: [1, 2, 3, 4, 5, 6] } }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -48,7 +50,7 @@ jobs:
           script: scripts/smoke-android.sh android/app/build/outputs/apk/release/app-release.apk
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: android-screen, path: mobile/android-screen.png }
+        with: { name: "android-screen-${{ matrix.try }}", path: mobile/android-screen.png }
 
   ios:
     runs-on: xcode-27
