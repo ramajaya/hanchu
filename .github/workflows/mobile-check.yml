@@ -14,8 +14,6 @@ concurrency:
 
 jobs:
   android:
-    # TEMPORARY: several tries, to catch the check that fails now and then.
-    strategy: { fail-fast: false, matrix: { try: [1, 2, 3, 4, 5, 6] } }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -50,10 +48,12 @@ jobs:
           script: scripts/smoke-android.sh android/app/build/outputs/apk/release/app-release.apk
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: "android-screen-${{ matrix.try }}", path: mobile/android-screen.png }
+        with: { name: android-screen, path: mobile/android-screen.png }
 
   ios:
-    runs-on: xcode-27
+    # TEMPORARY: GitHub has had no free xcode-27 Macs, so see whether the older image works too.
+    strategy: { fail-fast: false, matrix: { mac: [xcode-27, macos-26] } }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
@@ -89,4 +89,4 @@ jobs:
         run: cd mobile && sips -Z 1000 -s format jpeg -s formatOptions 50 ios-screen.png --out s.jpg && echo "IMG:$(base64 -i s.jpg)"
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: ios-screen, path: mobile/ios-screen.png }
+        with: { name: "ios-screen-${{ matrix.mac }}", path: mobile/ios-screen.png }
