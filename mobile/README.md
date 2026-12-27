@@ -55,7 +55,7 @@ Pick a password when asked. Keep the downloaded file and the password somewhere 
 2. In [App Store Connect](https://appstoreconnect.apple.com/apps), create the app with that id.
 3. Under **Users and Access > Integrations**, create a team API key with the **Admin** role, which Apple needs for signing without a Mac. You can download it only once.
 4. In [the repository's secrets](https://github.com/ramajaya/hanchu/settings/secrets/actions), add `APPLE_API_KEY` (all the text in the `.p8` file), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` and `APPLE_TEAM_ID`.
-5. Open [Release the apps](https://github.com/ramajaya/hanchu/actions/workflows/mobile-release.yml) and run it with only the App Store box ticked. The build appears in App Store Connect after Apple processes it.
+5. Open [Release the apps](https://github.com/ramajaya/hanchu/actions/workflows/mobile-release.yml) and run it with only the App Store box ticked. The build appears in App Store Connect after Apple processes it. If the run stops with "not acquired by Runner", GitHub had no Mac free, so run it again later.
 6. Try it on an iPhone with TestFlight, fill in the listing below, and submit it for review.
 
 **Make group links open the app (optional).** Add `APPLE_TEAM_ID` in Vercel too, then redeploy.

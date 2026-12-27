@@ -51,9 +51,7 @@ jobs:
         with: { name: android-screen, path: mobile/android-screen.png }
 
   ios:
-    # TEMPORARY: GitHub has had no free xcode-27 Macs, so see whether the older image works too.
-    strategy: { fail-fast: false, matrix: { mac: [xcode-27, macos-26] } }
-    runs-on: ${{ matrix.mac }}
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
@@ -84,9 +82,9 @@ jobs:
       - name: Open it on an iPhone
         timeout-minutes: 10
         run: mobile/scripts/smoke-ios.sh "$PHONE"
-      - name: TEMPORARY show the screen
+      - name: Put a small copy of the screen in the log
         if: always()
         run: cd mobile && sips -Z 1000 -s format jpeg -s formatOptions 50 ios-screen.png --out s.jpg && echo "IMG:$(base64 -i s.jpg)"
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: "ios-screen-${{ matrix.mac }}", path: mobile/ios-screen.png }
+        with: { name: ios-screen, path: mobile/ios-screen.png }
