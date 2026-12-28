@@ -67,6 +67,8 @@ jobs:
         run: |
           xcodebuild -quiet -project App/App.xcodeproj -scheme App -configuration Release \
             -destination "generic/platform=iOS Simulator" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO build
+      - name: Install the tool that reads the screen
+        run: brew install tesseract
       - name: Start an iPhone simulator
         timeout-minutes: 10
         run: |
