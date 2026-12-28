@@ -30,6 +30,10 @@ npm run dev
 3. Optional: add `ANTHROPIC_API_KEY` under **Settings > Environment Variables** to turn on quick fill.
 4. Redeploy. Each deploy creates any missing tables.
 
+## iPhone and Android apps
+
+`mobile/` packages these screens as store apps. [mobile/README.md](mobile/README.md) covers building and submitting them.
+
 ## Tests
 
 `npm test` runs the splitting, rounding, balance, settle-up and quick-fill rules.
@@ -45,4 +49,5 @@ npm run dev
 | `lib/quickfill.ts` | The Claude request, and the checks on its answer |
 | `components/`, `app/h/[token]/` | The screens |
 | `lib/kinds.ts` | The wording and categories for homes, trips and other groups |
+| `lib/platform.ts` | What differs between the website and the apps |
 | `db/schema.sql` | The tables |

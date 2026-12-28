@@ -47,6 +47,7 @@ export function HomeProvider({ token, children }: { token: string; children: Rea
       // Ignore a slow, older answer that arrives after a newer one.
       if (request !== latest.current) return;
       setHome(state);
+      device.saveState(token, state);
       setError(null);
     } catch (e) {
       if (request !== latest.current) return;
@@ -58,6 +59,7 @@ export function HomeProvider({ token, children }: { token: string; children: Rea
 
   useEffect(() => {
     setMemberId(device.member(token));
+    setHome(device.savedState(token));
     void load();
     const refresh = () => document.visibilityState === "visible" && void load();
     const timer = setInterval(refresh, REFRESH_MS);

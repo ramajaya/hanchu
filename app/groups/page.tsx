@@ -3,33 +3,44 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BottomBar, Logo, MainLink } from "@/components/ui";
+import { PrivacyLink } from "@/components/privacy-link";
 import { api, ApiError, device, type SavedGroup } from "@/lib/client";
 import { KINDS } from "@/lib/kinds";
 import { computeBalances, formatCents } from "@/lib/money";
+import { platform } from "@/lib/platform";
 import type { HomeState } from "@/lib/types";
 
 /** undefined: still loading. null: couldn't be loaded. */
 type Row = SavedGroup & { balance?: number | null };
+
+function summary(token: string, { name, kind, members, expenses, payments }: HomeState): Partial<Row> {
+  const balances = computeBalances(members.map((m) => m.id), expenses, payments);
+  return { name, kind, balance: balances.get(device.member(token) ?? "") ?? null };
+}
 
 export default function GroupsPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
 
   useEffect(() => {
     const groups = device.groups();
-    setRows(groups);
+    const saved = (token: string) => {
+      const state = device.savedState(token);
+      return state && summary(token, state);
+    };
+    setRows(groups.map((group) => ({ ...group, ...saved(group.token) })));
     for (const { token } of groups) {
       const update = (change: Partial<Row>) =>
         setRows((list) => list?.map((row) => (row.token === token ? { ...row, ...change } : row)) ?? null);
       api<HomeState>(`/api/homes/${encodeURIComponent(token)}`)
-        .then(({ name, kind, members, expenses, payments }) => {
-          const balances = computeBalances(members.map((m) => m.id), expenses, payments);
-          update({ name, kind, balance: balances.get(device.member(token) ?? "") ?? null });
+        .then((state) => {
+          device.saveState(token, state);
+          update(summary(token, state));
         })
         .catch((error) => {
           if (error instanceof ApiError && error.status === 404) {
             device.forget(token);
             setRows((list) => list?.filter((row) => row.token !== token) ?? null);
-          } else update({ balance: null });
+          } else if (!saved(token)) update({ balance: null });
         });
     }
   }, []);
@@ -63,6 +74,14 @@ export default function GroupsPage() {
       </ul>
       <BottomBar>
         <MainLink href="/new">New group</MainLink>
+        <div className="mt-1 flex justify-center gap-6">
+          {platform.isApp && (
+            <Link href="/join" className="flex min-h-11 items-center text-sm font-semibold text-brand">
+              Join with a link
+            </Link>
+          )}
+          <PrivacyLink />
+        </div>
       </BottomBar>
     </main>
   );

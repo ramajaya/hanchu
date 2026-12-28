@@ -1,10 +1,11 @@
-import type { GroupKind } from "./types";
+import { platform } from "./platform";
+import type { GroupKind, HomeState } from "./types";
 
 /** Calls Hanchu's own API and throws an Error with a message that's ready to show. */
 export async function api<T = unknown>(path: string, method = "GET", body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(`${platform.origin}${path}`, {
       method,
       cache: "no-store",
       headers: body ? { "Content-Type": "application/json" } : undefined,
@@ -36,6 +37,7 @@ export const messageOf = (error: unknown) =>
 const MEMBER = "hanchu.member.";
 const memberKey = (token: string) => `${MEMBER}${token}`;
 const groupKey = (token: string) => `hanchu.group.${token}`;
+const stateKey = (token: string) => `hanchu.state.${token}`;
 
 export type SavedGroup = { token: string; name: string; kind: GroupKind; openedAt: number };
 
@@ -46,6 +48,16 @@ function safely<T>(run: () => T): T | null {
   } catch {
     return null;
   }
+}
+
+function save(key: string, value: string) {
+  safely(() => localStorage.setItem(key, value));
+  platform.persist(key, value);
+}
+
+function drop(key: string) {
+  safely(() => localStorage.removeItem(key));
+  platform.persist(key, null);
 }
 
 export const device = {
@@ -62,17 +74,21 @@ export const device = {
   },
   /** Keeps the name, so the list still reads well offline. */
   opened(token: string, name: string, kind: GroupKind) {
-    safely(() => localStorage.setItem(groupKey(token), JSON.stringify({ name, kind, openedAt: Date.now() })));
+    save(groupKey(token), JSON.stringify({ name, kind, openedAt: Date.now() }));
   },
   member: (token: string) => safely(() => localStorage.getItem(memberKey(token))),
   remember(token: string, memberId: string) {
-    safely(() => localStorage.setItem(memberKey(token), memberId));
+    save(memberKey(token), memberId);
   },
   forget(token: string) {
-    safely(() => {
-      localStorage.removeItem(memberKey(token));
-      localStorage.removeItem(groupKey(token));
-    });
+    [memberKey, groupKey, stateKey].forEach((key) => drop(key(token)));
+  },
+  /** The apps keep the last version of each group, so it can be read offline. */
+  saveState(token: string, state: HomeState) {
+    if (platform.isApp) save(stateKey(token), JSON.stringify(state));
+  },
+  savedState(token: string): HomeState | null {
+    return platform.isApp ? safely(() => JSON.parse(localStorage.getItem(stateKey(token)) ?? "null")) : null;
   },
 };
 

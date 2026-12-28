@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { api, device, messageOf } from "@/lib/client";
 import { KINDS } from "@/lib/kinds";
+import { platform } from "@/lib/platform";
 import { GROUP_KINDS, MAX_MEMBERS, type GroupKind } from "@/lib/types";
+import { PrivacyLink } from "./privacy-link";
 import { ShareLink } from "./share-link";
 import { BottomBar, ErrorNote, Field, inputStyle, Logo, MainButton, MainLink, PageHeader, QuietButton } from "./ui";
 
@@ -124,11 +127,18 @@ export function NewGroup({ back }: { back?: string }) {
           <MainButton type="submit" disabled={busy}>
             {busy ? "Creating…" : `Create ${copy.noun}`}
           </MainButton>
-          <p className="mt-2 text-center text-sm text-balance text-soft">
-            Joining a group? Open the link you were sent.
-          </p>
+          {platform.isApp ? (
+            <Link href="/join" className="mt-1 flex min-h-11 items-center justify-center font-semibold text-brand">
+              Join with a link instead
+            </Link>
+          ) : (
+            <p className="mt-2 text-center text-sm text-balance text-soft">
+              Joining a group? Open the link you were sent.
+            </p>
+          )}
         </BottomBar>
       </form>
+      {!back && <PrivacyLink />}
     </main>
   );
 }
